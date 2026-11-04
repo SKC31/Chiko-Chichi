@@ -15,8 +15,8 @@ export function whatsappText(guest: Pick<GuestRow, 'display_name' | 'invitation_
   const c = defaultWedding
   return (
     `Dear ${guest.display_name},\n\n` +
-    `You're invited to ${c.groom} & ${c.bride}'s wedding on ${formatLongDate(c)}!\n\n` +
-    `Open your personal invitation here:\n${inviteUrl(guest.invitation_code)}\n\n` +
+    `You're invited to ${c.groom} & ${c.bride}'s wedding on ${formatLongDate(c)}! \n\n` +
+    `Open your personal invitation here:\n ${inviteUrl(guest.invitation_code)}\n\n` +
     `Please confirm or decline your availability on that page so we can plan accordingly.\n\n` +
     `Sending a gift? Tap "Send via Mobile Money" on the page, or indicate that you'll bring it to the event by clicking that option.`
   )
@@ -72,6 +72,8 @@ export const CATEGORY_OPTIONS: { value: GuestCategory; label: string }[] = [
   { value: 'grooms_family', label: "Groom's family" },
   { value: 'brides_friend', label: "Bride's friend" },
   { value: 'grooms_friend', label: "Groom's friend" },
+  { value: 'brides_family_friend', label: "Friends of bride's family" },
+  { value: 'grooms_family_friend', label: "Friends of groom's family" },
 ]
 
 export const categoryLabel = (c: GuestCategory | null) => CATEGORY_OPTIONS.find((o) => o.value === c)?.label ?? 'Uncategorised'

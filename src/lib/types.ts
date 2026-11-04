@@ -12,6 +12,8 @@ export type GuestCategory =
   | 'grooms_family'
   | 'brides_friend'
   | 'grooms_friend'
+  | 'brides_family_friend'
+  | 'grooms_family_friend'
 
 /** What a guest may know about their own invitation (no phone / email / code). */
 export interface GuestGift {
