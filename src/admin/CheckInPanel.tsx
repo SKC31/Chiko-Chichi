@@ -182,7 +182,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 <label htmlFor="ci-force">Choose a table by hand (optional)</label>
                 <select id="ci-force" value={force} onChange={(e) => setForce(e.target.value)}>
                   <option value="">Let the system choose</option>
-                  {tables.map((t) => (
+                  {tables.filter((t) => t.number !== 1).map((t) => (
                     <option key={t.number} value={t.number} disabled={free(t) < count}>
                       {t.name} — {free(t)} free
                     </option>
@@ -266,7 +266,7 @@ function HistoryItem({ c, tables, edit, busy, setEdit, onMove, onCorrect, onUndo
         <div className="ci-edit">
           {edit.kind === 'move' ? (
             <select aria-label="Move to table" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })}>
-              {tables.map((t) => (
+              {tables.filter((t) => t.number !== 1 || t.number === c.table_number).map((t) => (
                 <option key={t.number} value={t.number} disabled={t.number !== c.table_number && t.capacity - t.occupied < c.arrived}>
                   {t.name} — {t.capacity - t.occupied} free
                 </option>
