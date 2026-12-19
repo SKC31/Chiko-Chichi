@@ -8,6 +8,7 @@ import { Badge, ErrorBox, categoryBadge, fmtTime, peopleLabel, useLoad } from '.
 interface Props {
   guest: CheckInSearchRow
   /** Shared by guests looked up within a few minutes of each other. */
+  fullName: string
   groupId: string
   /** Names looked up just before this guest — possibly the same party. */
   together: string[]
@@ -20,7 +21,7 @@ interface Props {
 
 type Edit = { id: string; kind: 'move' | 'correct'; value: string } | null
 
-export function CheckInPanel({ guest, groupId, together, tables, onClose, onChanged, onCheckedIn }: Props) {
+export function CheckInPanel({ guest, fullName, groupId, together, tables, onClose, onChanged, onCheckedIn }: Props) {
   const load = useCallback(() => listGuestCheckIns(guest.id), [guest.id])
   const { data: history, error: loadError, reload } = useLoad(load)
 
@@ -52,7 +53,9 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
 
   const free = (t: EventTable) => t.capacity - t.occupied
   // Go straight to this guest's own table (family table, then overflow) while it has room, unless the usher picks another.
-  const autoTable = preferredTables(guest).find((n) => {
+  // When seating with a party, the party's table wins: forcing a table here would split them up.
+  const seatingWithParty = together.length > 0 && withGroup
+  const autoTable = seatingWithParty ? undefined : preferredTables(guest).find((n) => {
     const t = tables.find((x) => x.number === n)
     return t && free(t) >= count
   })
@@ -120,7 +123,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
 
   return (
     <div className="a-card ci-panel">
-      <h2 id="ci-panel-title">{guest.display_name}</h2>
+      <h2 id="ci-panel-title">{fullName}</h2>
       <p className="muted">
         Code <code>{guest.invitation_code}</code> {categoryBadge(guest.category)}{' '}
         {guest.rsvp_status === 'declined' && <Badge tone="bad">RSVP: declined</Badge>}
@@ -181,7 +184,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 <label className="ci-check">
                   <input type="checkbox" checked={withGroup} onChange={(e) => setWithGroup(e.target.checked)} />
                   <span>
-                    Arrived with {together.slice(-2).join(' and ')}? Seat on the same table.
+                    Arrived with {together.length > 1 ? `${together.slice(0, -1).join(', ')} and ${together[together.length - 1]}` : together[0]}? Seat on the same table.
                   </span>
                 </label>
               )}
@@ -192,7 +195,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                   : autoForce
                     ? `Reserved for this guest: ${tableLabel(autoTable!)}`
                     : blockedTable
-                      ? `${tableLabel(blockedTable)} is reserved (${tableRuleLabel(blockedTable)}). Choose another table below.`
+                      ? `${tableLabel(blockedTable)} is reserved (${tableRuleLabel(blockedTable)}). Choose another table below, or untick "Seat on the same table".`
                       : suggest?.table_number
                         ? `Suggested: ${tableLabel(suggest.table_number)}`
                         : suggest

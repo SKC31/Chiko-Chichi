@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { friendlyError } from '@/lib/errors'
 import type { CheckInLogRow, CheckInSearchRow, EventTable, TableState } from '@/lib/types'
 import { tableRuleLabel } from '@/lib/seating'
-import { listActivity, listTables, searchGuests } from '@/services/checkin'
+import { fetchFullName, listActivity, listTables, searchGuests } from '@/services/checkin'
 import { CheckInPanel } from './CheckInPanel'
 import { Modal } from './Modal'
 import { Badge, ErrorBox, categoryBadge, fmtTime, peopleLabel, useLoad } from './shared'
@@ -19,6 +19,7 @@ interface Cluster {
 
 interface Open {
   guest: CheckInSearchRow
+  fullName: string
   groupId: string
   together: string[]
 }
@@ -83,21 +84,22 @@ export function CheckInPage() {
     return () => window.clearInterval(id)
   }, [reloadTables, reloadFeed])
 
-  function openGuest(guest: CheckInSearchRow) {
+  async function openGuest(guest: CheckInSearchRow) {
+    const fullName = await fetchFullName(guest)
     const now = Date.now()
     let c = cluster.current
     if (!c || now - c.lastLookup > TOGETHER_WINDOW_MS) c = cluster.current = { id: crypto.randomUUID(), lastLookup: now, names: [] }
     // Only guests who were actually checked in count as "arrived together". Just opening a guest does not.
-    const together = c.names.filter((n) => n !== guest.display_name)
+    const together = c.names.filter((n) => n !== fullName)
     c.lastLookup = now
-    setOpen({ guest, groupId: c.id, together })
+    setOpen({ guest, fullName, groupId: c.id, together })
   }
 
-  function checkedIn(guest: CheckInSearchRow, joinedParty: boolean) {
+  function checkedIn(fullName: string, joinedParty: boolean) {
     const c = cluster.current
     if (!c || !joinedParty) return
     c.lastLookup = Date.now()
-    if (!c.names.includes(guest.display_name)) c.names.push(guest.display_name)
+    if (!c.names.includes(fullName)) c.names.push(fullName)
   }
 
   function changed() {
@@ -127,7 +129,7 @@ export function CheckInPage() {
             className="a-field"
             onSubmit={(e) => {
               e.preventDefault()
-              if (results?.[0]) openGuest(results[0])
+              if (results?.[0]) void openGuest(results[0])
             }}
           >
             <label htmlFor="ci-search">Name, title or invitation code</label>
@@ -150,7 +152,7 @@ export function CheckInPage() {
           <ul className="ci-results">
             {results?.map((g) => (
               <li key={g.id}>
-                <button className="ci-result" onClick={() => openGuest(g)}>
+                <button className="ci-result" onClick={() => void openGuest(g)}>
                   <span className="ci-result__name">{g.display_name}</span>
                   <span className="muted">
                     <code>{g.invitation_code}</code> · {g.allowed_guests} allocated
@@ -225,12 +227,13 @@ export function CheckInPage() {
           <CheckInPanel
             key={open.guest.id}
             guest={open.guest}
+            fullName={open.fullName}
             groupId={open.groupId}
             together={open.together}
             tables={tables}
             onClose={() => setOpen(null)}
             onChanged={changed}
-            onCheckedIn={(joined) => checkedIn(open.guest, joined)}
+            onCheckedIn={(joined) => checkedIn(open.fullName, joined)}
           />
         </Modal>
       )}
