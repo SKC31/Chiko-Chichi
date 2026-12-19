@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { friendlyError } from '@/lib/errors'
+import { RESERVED_TABLE, canSitAtReservedTable } from '@/lib/seating'
 import type { CheckInRow, CheckInSearchRow, EventTable, SeatSuggestion } from '@/lib/types'
 import { checkInGuest, correctCheckIn, listGuestCheckIns, moveCheckIn, suggestTable, undoCheckIn } from '@/services/checkin'
 import { Badge, ErrorBox, categoryBadge, fmtTime, peopleLabel, useLoad } from './shared'
@@ -26,6 +27,9 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
   const remaining = Math.max(0, guest.allowed_guests - arrived)
   const seatedAt = [...new Set(active.map((c) => c.table_number))]
 
+  // Table 4 is only for guests of honour and pastors.
+  const eligible = canSitAtReservedTable(guest)
+
   const [count, setCount] = useState(Math.max(1, guest.allowed_guests - guest.arrived))
   const [withGroup, setWithGroup] = useState(true)
   const [force, setForce] = useState('')
@@ -44,19 +48,25 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
     if (remaining > 0 && count > remaining) setCount(remaining)
   }, [remaining, count])
 
+  const free = (t: EventTable) => t.capacity - t.occupied
+  const reserved = tables.find((t) => t.number === RESERVED_TABLE)
+  // Eligible guests go straight to the reserved table while it has room, unless the usher picks another.
+  const autoForce = eligible && reserved && free(reserved) >= count ? String(RESERVED_TABLE) : ''
+  const chosen = force || autoForce
+
   useEffect(() => {
     if (remaining < 1 || count < 1 || count > remaining) {
       setSuggest(null)
       return
     }
     let alive = true
-    suggestTable({ guestId: guest.id, arrived: count, forceTable: force ? Number(force) : null, groupId: sendGroup ? groupId : null })
+    suggestTable({ guestId: guest.id, arrived: count, forceTable: chosen ? Number(chosen) : null, groupId: sendGroup ? groupId : null })
       .then((s) => alive && setSuggest(s))
       .catch(() => alive && setSuggest(null))
     return () => {
       alive = false
     }
-  }, [guest.id, count, force, sendGroup, groupId, remaining, active.length])
+  }, [guest.id, count, chosen, sendGroup, groupId, remaining, active.length])
 
   async function submit() {
     setBusy(true)
@@ -65,7 +75,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
       const r = await checkInGuest({
         guestId: guest.id,
         arrived: count,
-        forceTable: force ? Number(force) : null,
+        forceTable: chosen ? Number(chosen) : null,
         groupId: sendGroup ? groupId : null,
         requestId: requestId.current,
       })
@@ -97,7 +107,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
     }
   }
 
-  const free = (t: EventTable) => t.capacity - t.occupied
+  // Never offer Table 4 to anyone else, even if the system suggests it (e.g. to sit with a pastor).
+  const blocked = !eligible && suggest?.table_number === RESERVED_TABLE
   const tableLabel = (n: number) => tables.find((t) => t.number === n)?.name ?? `Table ${n}`
 
   return (
@@ -171,18 +182,22 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
               <p className="ci-suggest" aria-live="polite">
                 {force
                   ? `You chose ${tableLabel(Number(force))}.`
-                  : suggest?.table_number
-                    ? `Suggested: ${tableLabel(suggest.table_number)}`
-                    : suggest
-                      ? 'No single table has room for this many. Choose a table below, or check in fewer people.'
-                      : ' '}
+                  : autoForce
+                    ? `Reserved for this guest: ${tableLabel(RESERVED_TABLE)}`
+                    : blocked
+                      ? `${tableLabel(RESERVED_TABLE)} is reserved for guests of honour and pastors. Choose another table below.`
+                      : suggest?.table_number
+                        ? `Suggested: ${tableLabel(suggest.table_number)}`
+                        : suggest
+                          ? 'No single table has room for this many. Choose a table below, or check in fewer people.'
+                          : ' '}
               </p>
 
               <div className="a-field">
                 <label htmlFor="ci-force">Choose a table by hand (optional)</label>
                 <select id="ci-force" value={force} onChange={(e) => setForce(e.target.value)}>
                   <option value="">Let the system choose</option>
-                  {tables.filter((t) => t.number !== 1).map((t) => (
+                  {tables.filter((t) => t.number !== 1 && (eligible || t.number !== RESERVED_TABLE)).map((t) => (
                     <option key={t.number} value={t.number} disabled={free(t) < count}>
                       {t.name} — {free(t)} free
                     </option>
@@ -190,7 +205,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 </select>
               </div>
 
-              <button className="a-btn a-btn--primary ci-go" disabled={busy || (!force && !suggest?.table_number)} onClick={() => void submit()}>
+              <button className="a-btn a-btn--primary ci-go" disabled={busy || blocked || (!chosen && !suggest?.table_number)} onClick={() => void submit()}>
                 {busy ? 'Saving…' : `Check in ${peopleLabel(count)}`}
               </button>
             </div>
@@ -209,6 +224,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 key={c.id}
                 c={c}
                 tables={tables}
+                eligible={eligible}
                 edit={edit?.id === c.id ? edit : null}
                 busy={busy}
                 setEdit={setEdit}
@@ -230,6 +246,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
 interface ItemProps {
   c: CheckInRow
   tables: EventTable[]
+  /** Guest of honour or pastor: the only guests who may use the reserved table. */
+  eligible: boolean
   edit: Edit
   busy: boolean
   setEdit: (e: Edit) => void
@@ -238,7 +256,7 @@ interface ItemProps {
   onUndo: () => void
 }
 
-function HistoryItem({ c, tables, edit, busy, setEdit, onMove, onCorrect, onUndo }: ItemProps) {
+function HistoryItem({ c, tables, eligible, edit, busy, setEdit, onMove, onCorrect, onUndo }: ItemProps) {
   const voided = Boolean(c.voided_at)
   return (
     <li className={voided ? 'ci-history__item is-voided' : 'ci-history__item'}>
@@ -266,7 +284,9 @@ function HistoryItem({ c, tables, edit, busy, setEdit, onMove, onCorrect, onUndo
         <div className="ci-edit">
           {edit.kind === 'move' ? (
             <select aria-label="Move to table" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })}>
-              {tables.filter((t) => t.number !== 1 || t.number === c.table_number).map((t) => (
+              {tables
+                .filter((t) => t.number === c.table_number || (t.number !== 1 && (eligible || t.number !== RESERVED_TABLE)))
+                .map((t) => (
                 <option key={t.number} value={t.number} disabled={t.number !== c.table_number && t.capacity - t.occupied < c.arrived}>
                   {t.name} — {t.capacity - t.occupied} free
                 </option>
