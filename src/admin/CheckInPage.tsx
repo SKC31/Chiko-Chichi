@@ -87,10 +87,17 @@ export function CheckInPage() {
     const now = Date.now()
     let c = cluster.current
     if (!c || now - c.lastLookup > TOGETHER_WINDOW_MS) c = cluster.current = { id: crypto.randomUUID(), lastLookup: now, names: [] }
+    // Only guests who were actually checked in count as "arrived together". Just opening a guest does not.
     const together = c.names.filter((n) => n !== guest.display_name)
     c.lastLookup = now
-    if (!c.names.includes(guest.display_name)) c.names.push(guest.display_name)
     setOpen({ guest, groupId: c.id, together })
+  }
+
+  function checkedIn(guest: CheckInSearchRow, joinedParty: boolean) {
+    const c = cluster.current
+    if (!c || !joinedParty) return
+    c.lastLookup = Date.now()
+    if (!c.names.includes(guest.display_name)) c.names.push(guest.display_name)
   }
 
   function changed() {
@@ -223,6 +230,7 @@ export function CheckInPage() {
             tables={tables}
             onClose={() => setOpen(null)}
             onChanged={changed}
+            onCheckedIn={(joined) => checkedIn(open.guest, joined)}
           />
         </Modal>
       )}

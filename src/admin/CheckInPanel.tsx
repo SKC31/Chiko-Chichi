@@ -14,11 +14,13 @@ interface Props {
   tables: EventTable[]
   onClose: () => void
   onChanged: () => void
+  /** Called once this guest is actually checked in; sent true if they were tagged to the party. */
+  onCheckedIn?: (joinedParty: boolean) => void
 }
 
 type Edit = { id: string; kind: 'move' | 'correct'; value: string } | null
 
-export function CheckInPanel({ guest, groupId, together, tables, onClose, onChanged }: Props) {
+export function CheckInPanel({ guest, groupId, together, tables, onClose, onChanged, onCheckedIn }: Props) {
   const load = useCallback(() => listGuestCheckIns(guest.id), [guest.id])
   const { data: history, error: loadError, reload } = useLoad(load)
 
@@ -86,6 +88,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
       setForce('')
       setDone({ table: r.table_number, arrived: r.arrived })
       await reload()
+      onCheckedIn?.(sendGroup)
       onChanged()
     } catch (e) {
       setError(friendlyError(e))
