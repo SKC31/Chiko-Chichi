@@ -78,3 +78,10 @@ export async function listActivity(): Promise<CheckInLogRow[]> {
   if (error) throw error
   return data as CheckInLogRow[]
 }
+
+/** True for administrators and for accounts listed as check-in staff. */
+export async function hasCheckinAccess(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('checkin_has_access')
+  if (error) return false
+  return data === true
+}

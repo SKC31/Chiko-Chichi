@@ -8,6 +8,8 @@ import { MusicProvider } from '@/music/MusicProvider'
 
 // The admin area is only downloaded when someone opens /admin — guests never pay for it.
 const AdminApp = lazy(() => import('@/admin/AdminApp'))
+// The door check-in side has its own login and only loads at /checkin.
+const CheckInApp = lazy(() => import('@/checkin/CheckInApp'))
 
 export default function App() {
   return (
@@ -21,6 +23,14 @@ export default function App() {
             element={
               <Suspense fallback={<div className="admin-loading">Loading…</div>}>
                 <AdminApp />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/checkin/*"
+            element={
+              <Suspense fallback={<div className="admin-loading">Loading…</div>}>
+                <CheckInApp />
               </Suspense>
             }
           />
