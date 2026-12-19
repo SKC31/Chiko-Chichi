@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { friendlyError } from '@/lib/errors'
 import type { CheckInLogRow, CheckInSearchRow, EventTable, TableState } from '@/lib/types'
-import { RESERVED_TABLE } from '@/lib/seating'
+import { tableRuleLabel } from '@/lib/seating'
 import { listActivity, listTables, searchGuests } from '@/services/checkin'
 import { CheckInPanel } from './CheckInPanel'
 import { Modal } from './Modal'
@@ -178,7 +178,7 @@ export function CheckInPage() {
                   <span className="ci-table__no">{t.number}</span>
                   <span className="ci-table__body">
                     <span>
-                      {t.number === 1 ? 'Bridal party' : t.number === RESERVED_TABLE ? 'Guests of honour & pastors' : t.shape === 'straight' ? 'Long table' : 'Round table'}
+                      {t.number === 1 ? 'Bridal party' : tableRuleLabel(t.number) ?? (t.shape === 'straight' ? 'Long table' : 'Round table')}
                       <span className="muted">
                         {' '}
                         · {t.occupied}/{t.capacity}

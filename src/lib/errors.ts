@@ -18,7 +18,7 @@ const MESSAGES: Record<string, string> = {
   over_allocation: 'That is more people than this invitation allows. Check the number remaining.',
   no_table_available: 'No single table has room for this many people. Choose a table by hand, or check in fewer people.',
   table_full: 'That table does not have enough free seats.',
-  table_reserved: 'Table 4 is reserved for guests of honour and pastors. Please choose another table.',
+  table_reserved: 'That table is reserved for a different group of guests. Please choose another table.',
   invalid_table: 'That table does not exist.',
   check_in_not_found: 'That check-in was already undone or no longer exists. Refresh and try again.',
 }

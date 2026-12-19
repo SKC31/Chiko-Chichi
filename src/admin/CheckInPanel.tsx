@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { friendlyError } from '@/lib/errors'
-import { RESERVED_TABLE, canSitAtReservedTable } from '@/lib/seating'
+import { canSitAt, preferredTables, tableRuleLabel } from '@/lib/seating'
 import type { CheckInRow, CheckInSearchRow, EventTable, SeatSuggestion } from '@/lib/types'
 import { checkInGuest, correctCheckIn, listGuestCheckIns, moveCheckIn, suggestTable, undoCheckIn } from '@/services/checkin'
 import { Badge, ErrorBox, categoryBadge, fmtTime, peopleLabel, useLoad } from './shared'
@@ -27,8 +27,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
   const remaining = Math.max(0, guest.allowed_guests - arrived)
   const seatedAt = [...new Set(active.map((c) => c.table_number))]
 
-  // Table 4 is only for guests of honour and pastors.
-  const eligible = canSitAtReservedTable(guest)
+  // Tables 4-7 have seating rules (honour/pastors, bride's family, groom's family, family overflow).
+  const canUse = (n: number) => canSitAt(guest, n)
 
   const [count, setCount] = useState(Math.max(1, guest.allowed_guests - guest.arrived))
   const [withGroup, setWithGroup] = useState(true)
@@ -49,9 +49,12 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
   }, [remaining, count])
 
   const free = (t: EventTable) => t.capacity - t.occupied
-  const reserved = tables.find((t) => t.number === RESERVED_TABLE)
-  // Eligible guests go straight to the reserved table while it has room, unless the usher picks another.
-  const autoForce = eligible && reserved && free(reserved) >= count ? String(RESERVED_TABLE) : ''
+  // Go straight to this guest's own table (family table, then overflow) while it has room, unless the usher picks another.
+  const autoTable = preferredTables(guest).find((n) => {
+    const t = tables.find((x) => x.number === n)
+    return t && free(t) >= count
+  })
+  const autoForce = autoTable ? String(autoTable) : ''
   const chosen = force || autoForce
 
   useEffect(() => {
@@ -108,7 +111,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
   }
 
   // Never offer Table 4 to anyone else, even if the system suggests it (e.g. to sit with a pastor).
-  const blocked = !eligible && suggest?.table_number === RESERVED_TABLE
+  const blockedTable = suggest?.table_number && !canUse(suggest.table_number) ? suggest.table_number : null
+  const blocked = blockedTable !== null
   const tableLabel = (n: number) => tables.find((t) => t.number === n)?.name ?? `Table ${n}`
 
   return (
@@ -183,9 +187,9 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 {force
                   ? `You chose ${tableLabel(Number(force))}.`
                   : autoForce
-                    ? `Reserved for this guest: ${tableLabel(RESERVED_TABLE)}`
-                    : blocked
-                      ? `${tableLabel(RESERVED_TABLE)} is reserved for guests of honour and pastors. Choose another table below.`
+                    ? `Reserved for this guest: ${tableLabel(autoTable!)}`
+                    : blockedTable
+                      ? `${tableLabel(blockedTable)} is reserved (${tableRuleLabel(blockedTable)}). Choose another table below.`
                       : suggest?.table_number
                         ? `Suggested: ${tableLabel(suggest.table_number)}`
                         : suggest
@@ -197,7 +201,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 <label htmlFor="ci-force">Choose a table by hand (optional)</label>
                 <select id="ci-force" value={force} onChange={(e) => setForce(e.target.value)}>
                   <option value="">Let the system choose</option>
-                  {tables.filter((t) => t.number !== 1 && (eligible || t.number !== RESERVED_TABLE)).map((t) => (
+                  {tables.filter((t) => t.number !== 1 && canUse(t.number)).map((t) => (
                     <option key={t.number} value={t.number} disabled={free(t) < count}>
                       {t.name} — {free(t)} free
                     </option>
@@ -224,7 +228,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 key={c.id}
                 c={c}
                 tables={tables}
-                eligible={eligible}
+                guest={guest}
                 edit={edit?.id === c.id ? edit : null}
                 busy={busy}
                 setEdit={setEdit}
@@ -246,8 +250,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
 interface ItemProps {
   c: CheckInRow
   tables: EventTable[]
-  /** Guest of honour or pastor: the only guests who may use the reserved table. */
-  eligible: boolean
+  /** Decides which restricted tables this guest may be moved to. */
+  guest: CheckInSearchRow
   edit: Edit
   busy: boolean
   setEdit: (e: Edit) => void
@@ -256,7 +260,7 @@ interface ItemProps {
   onUndo: () => void
 }
 
-function HistoryItem({ c, tables, eligible, edit, busy, setEdit, onMove, onCorrect, onUndo }: ItemProps) {
+function HistoryItem({ c, tables, guest, edit, busy, setEdit, onMove, onCorrect, onUndo }: ItemProps) {
   const voided = Boolean(c.voided_at)
   return (
     <li className={voided ? 'ci-history__item is-voided' : 'ci-history__item'}>
@@ -285,7 +289,7 @@ function HistoryItem({ c, tables, eligible, edit, busy, setEdit, onMove, onCorre
           {edit.kind === 'move' ? (
             <select aria-label="Move to table" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })}>
               {tables
-                .filter((t) => t.number === c.table_number || (t.number !== 1 && (eligible || t.number !== RESERVED_TABLE)))
+                .filter((t) => t.number === c.table_number || (t.number !== 1 && canSitAt(guest, t.number)))
                 .map((t) => (
                 <option key={t.number} value={t.number} disabled={t.number !== c.table_number && t.capacity - t.occupied < c.arrived}>
                   {t.name} — {t.capacity - t.occupied} free
