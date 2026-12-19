@@ -201,7 +201,7 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
                 <label htmlFor="ci-force">Choose a table by hand (optional)</label>
                 <select id="ci-force" value={force} onChange={(e) => setForce(e.target.value)}>
                   <option value="">Let the system choose</option>
-                  {tables.filter((t) => t.number !== 1 && canUse(t.number)).map((t) => (
+                  {tables.filter((t) => canUse(t.number)).map((t) => (
                     <option key={t.number} value={t.number} disabled={free(t) < count}>
                       {t.name} — {free(t)} free
                     </option>
@@ -289,7 +289,7 @@ function HistoryItem({ c, tables, guest, edit, busy, setEdit, onMove, onCorrect,
           {edit.kind === 'move' ? (
             <select aria-label="Move to table" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })}>
               {tables
-                .filter((t) => t.number === c.table_number || (t.number !== 1 && canSitAt(guest, t.number)))
+                .filter((t) => t.number === c.table_number || canSitAt(guest, t.number))
                 .map((t) => (
                 <option key={t.number} value={t.number} disabled={t.number !== c.table_number && t.capacity - t.occupied < c.arrived}>
                   {t.name} — {t.capacity - t.occupied} free

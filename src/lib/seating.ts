@@ -9,7 +9,7 @@ const isGroomsFamily = (g: SeatingGuest) => g.category === 'grooms_family'
 
 /**
  * Restricted tables: only guests passing the rule may sit there. Tables not listed here are open to everyone
- * (except table 1, the bridal party, which is handled by the screens directly).
+ * (this includes table 1, the bridal party).
  *
  *  4  guests of honour and pastors only
  *  5  bride's family only
