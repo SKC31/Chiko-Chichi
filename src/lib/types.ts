@@ -106,3 +106,59 @@ export interface GuestInput {
   allowed_guests: number
   category: GuestCategory | ''
 }
+
+// ---- Check-in (door) -------------------------------------------------
+
+export type TableState = 'available' | 'partial' | 'full'
+
+export interface EventTable {
+  number: number
+  name: string
+  shape: 'round' | 'straight'
+  zone: 'head' | 'front' | 'middle' | 'back'
+  capacity: number
+  occupied: number
+  state: TableState
+}
+
+export interface CheckInSearchRow {
+  id: string
+  invitation_code: string
+  title: string | null
+  display_name: string
+  category: GuestCategory | null
+  allowed_guests: number
+  attendee_count: number
+  rsvp_status: RsvpStatus
+  arrived: number
+  tables: number[]
+}
+
+export interface CheckInRow {
+  id: string
+  guest_id: string
+  arrived: number
+  table_number: number
+  group_id: string | null
+  checked_in_by_email: string | null
+  created_at: string
+  voided_at: string | null
+  voided_by_email: string | null
+}
+
+export interface CheckInLogRow {
+  id: number
+  guest_id: string | null
+  guest_name: string
+  action: 'check_in' | 'undo' | 'move' | 'correct'
+  arrived: number | null
+  table_number: number | null
+  detail: { from?: number; to?: number; reason?: string | null }
+  actor_email: string | null
+  created_at: string
+}
+
+export interface SeatSuggestion {
+  table_number: number | null
+  reason?: string
+}

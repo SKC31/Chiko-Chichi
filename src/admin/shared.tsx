@@ -111,3 +111,8 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
     </div>
   )
 }
+
+export const fmtTime = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone: 'Africa/Lusaka' }).format(new Date(iso))
+
+export const peopleLabel = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`

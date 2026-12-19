@@ -12,6 +12,14 @@ const MESSAGES: Record<string, string> = {
   duplicate_wish: 'You have already sent this exact wish. Thank you!',
   gift_already_confirmed: 'The couple have already confirmed your gift, so it can no longer be changed.',
   display_name_required: 'Please enter a name for this guest.',
+  not_admin: 'This account is not a wedding administrator.',
+  guest_not_found: 'That guest could not be found, or has been deactivated.',
+  invalid_count: 'Enter at least 1 person.',
+  over_allocation: 'That is more people than this invitation allows. Check the number remaining.',
+  no_table_available: 'No single table has room for this many people. Choose a table by hand, or check in fewer people.',
+  table_full: 'That table does not have enough free seats.',
+  invalid_table: 'That table does not exist.',
+  check_in_not_found: 'That check-in was already undone or no longer exists. Refresh and try again.',
 }
 
 export function friendlyError(err: unknown, fallback = 'Something went wrong. Please try again.'): string {

@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { friendlyError } from '@/lib/errors'
+import type { CheckInRow, CheckInSearchRow, EventTable, SeatSuggestion } from '@/lib/types'
+import { checkInGuest, correctCheckIn, listGuestCheckIns, moveCheckIn, suggestTable, undoCheckIn } from '@/services/checkin'
+import { Badge, ErrorBox, categoryBadge, fmtTime, peopleLabel, useLoad } from './shared'
+
+interface Props {
+  guest: CheckInSearchRow
+  /** Shared by guests looked up within a few minutes of each other. */
+  groupId: string
+  /** Names looked up just before this guest — possibly the same party. */
+  together: string[]
+  tables: EventTable[]
+  onClose: () => void
+  onChanged: () => void
+}
+
+type Edit = { id: string; kind: 'move' | 'correct'; value: string } | null
+
+export function CheckInPanel({ guest, groupId, together, tables, onClose, onChanged }: Props) {
+  const load = useCallback(() => listGuestCheckIns(guest.id), [guest.id])
+  const { data: history, error: loadError, reload } = useLoad(load)
+
+  const active = (history ?? []).filter((c) => !c.voided_at)
+  const arrived = history ? active.reduce((n, c) => n + c.arrived, 0) : guest.arrived
+  const remaining = Math.max(0, guest.allowed_guests - arrived)
+  const seatedAt = [...new Set(active.map((c) => c.table_number))]
+
+  const [count, setCount] = useState(Math.max(1, guest.allowed_guests - guest.arrived))
+  const [withGroup, setWithGroup] = useState(true)
+  const [force, setForce] = useState('')
+  const [suggest, setSuggest] = useState<SeatSuggestion | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState<{ table: number; arrived: number } | null>(null)
+  const [edit, setEdit] = useState<Edit>(null)
+  const requestId = useRef(crypto.randomUUID())
+
+  // The first person in a cluster has nobody to sit with, but must still be tagged
+  // so the next arrival can join them.
+  const sendGroup = together.length === 0 || withGroup
+
+  useEffect(() => {
+    if (remaining > 0 && count > remaining) setCount(remaining)
+  }, [remaining, count])
+
+  useEffect(() => {
+    if (remaining < 1 || count < 1 || count > remaining) {
+      setSuggest(null)
+      return
+    }
+    let alive = true
+    suggestTable({ guestId: guest.id, arrived: count, forceTable: force ? Number(force) : null, groupId: sendGroup ? groupId : null })
+      .then((s) => alive && setSuggest(s))
+      .catch(() => alive && setSuggest(null))
+    return () => {
+      alive = false
+    }
+  }, [guest.id, count, force, sendGroup, groupId, remaining, active.length])
+
+  async function submit() {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await checkInGuest({
+        guestId: guest.id,
+        arrived: count,
+        forceTable: force ? Number(force) : null,
+        groupId: sendGroup ? groupId : null,
+        requestId: requestId.current,
+      })
+      requestId.current = crypto.randomUUID()
+      setForce('')
+      setDone({ table: r.table_number, arrived: r.arrived })
+      await reload()
+      onChanged()
+    } catch (e) {
+      setError(friendlyError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function act(fn: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+      setEdit(null)
+      setDone(null)
+      await reload()
+      onChanged()
+    } catch (e) {
+      setError(friendlyError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const free = (t: EventTable) => t.capacity - t.occupied
+  const tableLabel = (n: number) => tables.find((t) => t.number === n)?.name ?? `Table ${n}`
+
+  return (
+    <div className="ci-panel">
+      <h2 id="ci-panel-title">
+        {guest.title ? `${guest.title} ` : ''}
+        {guest.display_name}
+      </h2>
+      <p className="muted">
+        Code <code>{guest.invitation_code}</code> {categoryBadge(guest.category)}{' '}
+        {guest.rsvp_status === 'declined' && <Badge tone="bad">RSVP: declined</Badge>}
+      </p>
+
+      {(error || loadError) && <ErrorBox message={error || loadError} />}
+
+      {done ? (
+        <div className="a-card a-card--success ci-done" role="status">
+          <p className="ci-done__label">{peopleLabel(done.arrived)} checked in. Seat them at</p>
+          <p className="ci-done__table">{tableLabel(done.table)}</p>
+          <button className="a-btn a-btn--primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      ) : (
+        <>
+          {arrived > 0 && (
+            <div className="a-alert a-alert--gold ci-already" role="status">
+              <strong>{remaining === 0 ? 'Fully checked in' : 'Already checked in'}</strong>
+              <ul>
+                <li>Number allocated: {guest.allowed_guests}</li>
+                <li>Number arrived: {arrived}</li>
+                <li>Number remaining: {remaining}</li>
+                <li>Table assigned: {seatedAt.join(', ') || '—'}</li>
+              </ul>
+            </div>
+          )}
+          {arrived === 0 && (
+            <p className="ci-facts">
+              <strong>{guest.allowed_guests}</strong> allocated
+              {guest.rsvp_status === 'attending' && <> · RSVP’d for {guest.attendee_count}</>}
+            </p>
+          )}
+
+          {remaining > 0 ? (
+            <div className="ci-form">
+              <div className="a-field">
+                <label htmlFor="ci-count">How many have arrived now?</label>
+                <div className="ci-stepper">
+                  <button type="button" className="a-btn" aria-label="One fewer" disabled={count <= 1 || busy} onClick={() => setCount(count - 1)}>
+                    −
+                  </button>
+                  <input
+                    id="ci-count"
+                    inputMode="numeric"
+                    value={count}
+                    onChange={(e) => setCount(Math.min(remaining, Math.max(1, Number(e.target.value.replace(/\D/g, '')) || 1)))}
+                  />
+                  <button type="button" className="a-btn" aria-label="One more" disabled={count >= remaining || busy} onClick={() => setCount(count + 1)}>
+                    +
+                  </button>
+                  <span className="muted">of {remaining} remaining</span>
+                </div>
+              </div>
+
+              {together.length > 0 && (
+                <label className="ci-check">
+                  <input type="checkbox" checked={withGroup} onChange={(e) => setWithGroup(e.target.checked)} />
+                  <span>
+                    Arrived with {together.slice(-2).join(' and ')}? Seat on the same table.
+                  </span>
+                </label>
+              )}
+
+              <p className="ci-suggest" aria-live="polite">
+                {force
+                  ? `You chose ${tableLabel(Number(force))}.`
+                  : suggest?.table_number
+                    ? `Suggested: ${tableLabel(suggest.table_number)}`
+                    : suggest
+                      ? 'No single table has room for this many. Choose a table below, or check in fewer people.'
+                      : ' '}
+              </p>
+
+              <div className="a-field">
+                <label htmlFor="ci-force">Choose a table by hand (optional)</label>
+                <select id="ci-force" value={force} onChange={(e) => setForce(e.target.value)}>
+                  <option value="">Let the system choose</option>
+                  {tables.map((t) => (
+                    <option key={t.number} value={t.number} disabled={free(t) < count}>
+                      {t.name} — {free(t)} free
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button className="a-btn a-btn--primary ci-go" disabled={busy || (!force && !suggest?.table_number)} onClick={() => void submit()}>
+                {busy ? 'Saving…' : `Check in ${peopleLabel(count)}`}
+              </button>
+            </div>
+          ) : (
+            <p className="muted">Everyone on this invitation has arrived.</p>
+          )}
+        </>
+      )}
+
+      {history && history.length > 0 && (
+        <section className="ci-history" aria-label="Check-in history">
+          <h3>History</h3>
+          <ul>
+            {history.map((c) => (
+              <HistoryItem
+                key={c.id}
+                c={c}
+                tables={tables}
+                edit={edit?.id === c.id ? edit : null}
+                busy={busy}
+                setEdit={setEdit}
+                onMove={(t) => void act(() => moveCheckIn(c.id, t))}
+                onCorrect={(n) => void act(() => correctCheckIn(c.id, n))}
+                onUndo={() => {
+                  const reason = window.prompt('Undo this check-in. Why? (optional)')
+                  if (reason !== null) void act(() => undoCheckIn(c.id, reason))
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
+interface ItemProps {
+  c: CheckInRow
+  tables: EventTable[]
+  edit: Edit
+  busy: boolean
+  setEdit: (e: Edit) => void
+  onMove: (table: number) => void
+  onCorrect: (n: number) => void
+  onUndo: () => void
+}
+
+function HistoryItem({ c, tables, edit, busy, setEdit, onMove, onCorrect, onUndo }: ItemProps) {
+  const voided = Boolean(c.voided_at)
+  return (
+    <li className={voided ? 'ci-history__item is-voided' : 'ci-history__item'}>
+      <div>
+        <strong>{peopleLabel(c.arrived)}</strong> · Table {c.table_number} · {fmtTime(c.created_at)}
+        {c.checked_in_by_email && <span className="muted"> · {c.checked_in_by_email}</span>}
+        {voided && <Badge tone="muted">Undone {fmtTime(c.voided_at!)}</Badge>}
+      </div>
+
+      {!voided && !edit && (
+        <div className="a-rowactions">
+          <button className="a-btn a-btn--sm" disabled={busy} onClick={() => setEdit({ id: c.id, kind: 'move', value: String(c.table_number) })}>
+            Move table
+          </button>
+          <button className="a-btn a-btn--sm" disabled={busy} onClick={() => setEdit({ id: c.id, kind: 'correct', value: String(c.arrived) })}>
+            Correct number
+          </button>
+          <button className="a-btn a-btn--sm a-btn--danger" disabled={busy} onClick={onUndo}>
+            Undo
+          </button>
+        </div>
+      )}
+
+      {edit && (
+        <div className="ci-edit">
+          {edit.kind === 'move' ? (
+            <select aria-label="Move to table" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })}>
+              {tables.map((t) => (
+                <option key={t.number} value={t.number} disabled={t.number !== c.table_number && t.capacity - t.occupied < c.arrived}>
+                  {t.name} — {t.capacity - t.occupied} free
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              aria-label="Corrected number of people"
+              inputMode="numeric"
+              value={edit.value}
+              onChange={(e) => setEdit({ ...edit, value: e.target.value.replace(/\D/g, '') })}
+            />
+          )}
+          <button
+            className="a-btn a-btn--sm a-btn--primary"
+            disabled={busy || !edit.value}
+            onClick={() => (edit.kind === 'move' ? onMove(Number(edit.value)) : onCorrect(Number(edit.value)))}
+          >
+            Save
+          </button>
+          <button className="a-btn a-btn--sm a-btn--ghost" onClick={() => setEdit(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}

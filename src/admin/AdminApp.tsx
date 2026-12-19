@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import '@/styles/admin.css'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { AdminLayout } from './AdminLayout'
+import { CheckInPage } from './CheckInPage'
 import { DashboardPage } from './DashboardPage'
 import { GiftsPage } from './GiftsPage'
 import { GuestsPage } from './GuestsPage'
@@ -29,6 +30,7 @@ export default function AdminApp() {
         <Route path="rsvps" element={<RsvpsPage />} />
         <Route path="gifts" element={<GiftsPage />} />
         <Route path="wishes" element={<WishesPage />} />
+        <Route path="checkin" element={<CheckInPage />} />
         <Route index element={<Navigate to="dashboard" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

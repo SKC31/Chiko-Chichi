@@ -8,6 +8,7 @@ const LINKS = [
   ['rsvps', 'RSVPs'],
   ['gifts', 'Gifts'],
   ['wishes', 'Wishes'],
+  ['checkin', 'Check-in'],
 ] as const
 
 /** Guards every admin page: signed in AND listed in the `admins` table. */
