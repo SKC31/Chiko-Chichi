@@ -101,11 +101,8 @@ export function CheckInPanel({ guest, groupId, together, tables, onClose, onChan
   const tableLabel = (n: number) => tables.find((t) => t.number === n)?.name ?? `Table ${n}`
 
   return (
-    <div className="ci-panel">
-      <h2 id="ci-panel-title">
-        {guest.title ? `${guest.title} ` : ''}
-        {guest.display_name}
-      </h2>
+    <div className="a-card ci-panel">
+      <h2 id="ci-panel-title">{guest.display_name}</h2>
       <p className="muted">
         Code <code>{guest.invitation_code}</code> {categoryBadge(guest.category)}{' '}
         {guest.rsvp_status === 'declined' && <Badge tone="bad">RSVP: declined</Badge>}

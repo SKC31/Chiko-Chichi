@@ -143,10 +143,7 @@ export function CheckInPage() {
             {results?.map((g) => (
               <li key={g.id}>
                 <button className="ci-result" onClick={() => openGuest(g)}>
-                  <span className="ci-result__name">
-                    {g.title ? `${g.title} ` : ''}
-                    {g.display_name}
-                  </span>
+                  <span className="ci-result__name">{g.display_name}</span>
                   <span className="muted">
                     <code>{g.invitation_code}</code> · {g.allowed_guests} allocated
                   </span>

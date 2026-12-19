@@ -960,7 +960,6 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-right: 6px;
 }
 
 .ci-panel h2 {
